@@ -2,9 +2,9 @@ const std = @import("std");
 const stm32 = @import("stm32");
 const gpio = @import("stm32/gpio.zig");
 const pwr = @import("stm32/pwr.zig");
+const rcc = @import("stm32/rcc.zig");
 
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
-const rcc: *volatile stm32.RCC_TypeDef = stm32.RCC_S;
 const scb: *volatile stm32.SCB_Type = stm32.SCB;
 const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
 
@@ -177,16 +177,10 @@ fn delay_ms(ms: u32) void {
 }
 
 fn init_ld1() void {
-    enable_ld1_clocks();
-
+    rcc.ahb4.enableClocks(.{ .gpio_o = true, .pwr = true });
     pwr.vddio2.markValid();
 
     ld1.write(.low);
     ld1.setOutputType(.open_drain);
     ld1.setMode(.output);
-}
-
-fn enable_ld1_clocks() void {
-    rcc.AHB4ENSR = stm32.RCC_AHB4ENSR_GPIOOENS | stm32.RCC_AHB4ENSR_PWRENS;
-    _ = rcc.AHB4ENR;
 }
