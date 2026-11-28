@@ -11,7 +11,7 @@ const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
 const hsi_hz: u32 = 64_000_000;
 
 var ticks: u32 = 0;
-pub fn systick_handler() callconv(.c) void {
+pub fn systickHandler() callconv(.c) void {
     _ = @atomicRmw(u32, &ticks, .Add, 1, .monotonic);
 }
 
@@ -49,31 +49,31 @@ const Task = extern struct {
 var tasks: [2]Task = undefined;
 var current: u1 = 0;
 
-pub fn kernel_main() noreturn {
+pub fn kernelMain() noreturn {
     scb.SHPR[14 - 4] = 0xff;
     tasks[0].limit = @intFromPtr(&a_stack);
     tasks[1] = .{
-        .saved_frame = prepare_task_stack(&b_stack, &task_b),
+        .saved_frame = prepareTaskStack(&b_stack, &taskB),
         .limit = @intFromPtr(&b_stack),
     };
-    start_on_psp(&a_stack, &task_a);
+    startOnPsp(&a_stack, &taskA);
 }
 
-fn prepare_task_stack(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noreturn) *TaskStackFrame {
+fn prepareTaskStack(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noreturn) *TaskStackFrame {
     const top = @intFromPtr(stack) + stack.len;
     const frame: *TaskStackFrame = @ptrFromInt(top - @sizeOf(TaskStackFrame));
     frame.* = .{
         .pc = @intFromPtr(entry) & ~@as(u32, 1),
-        .lr = @intFromPtr(&task_returned),
+        .lr = @intFromPtr(&taskReturned),
     };
     return frame;
 }
 
-fn task_returned() callconv(.c) noreturn {
+fn taskReturned() callconv(.c) noreturn {
     @trap();
 }
 
-fn start_on_psp(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noreturn) noreturn {
+fn startOnPsp(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noreturn) noreturn {
     const limit = @intFromPtr(stack);
     const top = limit + stack.len;
 
@@ -94,8 +94,8 @@ fn start_on_psp(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) nore
     unreachable;
 }
 
-fn blink_task() callconv(.c) noreturn {
-    init_ld1();
+fn blinkTask() callconv(.c) noreturn {
+    initLd1();
 
     systick.LOAD = hsi_hz / 1000 - 1;
     systick.VAL = 0;
@@ -103,9 +103,9 @@ fn blink_task() callconv(.c) noreturn {
 
     for (0..5) |_| {
         ld1.write(.high);
-        delay_ms(500);
+        delayMs(500);
         ld1.write(.low);
-        delay_ms(500);
+        delayMs(500);
     }
 
     systick.CTRL = 0;
@@ -113,7 +113,7 @@ fn blink_task() callconv(.c) noreturn {
 }
 
 export var a_runs: u32 = 0;
-fn task_a() callconv(.c) noreturn {
+fn taskA() callconv(.c) noreturn {
     const runs: *volatile u32 = &a_runs;
     while (true) {
         runs.* +%= 1;
@@ -122,7 +122,7 @@ fn task_a() callconv(.c) noreturn {
 }
 
 export var b_runs: u32 = 0;
-fn task_b() callconv(.c) noreturn {
+fn taskB() callconv(.c) noreturn {
     const runs: *volatile u32 = &b_runs;
     while (true) {
         runs.* +%= 1;
@@ -138,7 +138,7 @@ fn yield() void {
         ::: .{ .memory = true });
 }
 
-pub fn pendsv_handler() callconv(.naked) void {
+pub fn pendsvHandler() callconv(.naked) void {
     asm volatile (
     // Hardware already saved the basic exception frame on the outgoing PSP.
         \\mrs r0, psp
@@ -149,7 +149,7 @@ pub fn pendsv_handler() callconv(.naked) void {
         \\stmdb r0!, {r4-r11}
         // Preserve EXC_RETURN on MSP and keep it aligned across the Zig call.
         \\push {r3, lr}
-        \\bl select_next_task
+        \\bl selectNextTask
         \\pop {r3, lr}
         // r0 points to the next Task: saved_frame followed by stack limit.
         \\ldr r1, [r0, #4]
@@ -163,20 +163,20 @@ pub fn pendsv_handler() callconv(.naked) void {
     );
 }
 
-export fn select_next_task(frame: *TaskStackFrame) *const Task {
+export fn selectNextTask(frame: *TaskStackFrame) *const Task {
     tasks[current].saved_frame = frame;
     current ^= 1;
     return &tasks[current];
 }
 
-fn delay_ms(ms: u32) void {
+fn delayMs(ms: u32) void {
     const start = @atomicLoad(u32, &ticks, .monotonic);
     while (@atomicLoad(u32, &ticks, .monotonic) -% start < ms) {
         asm volatile ("wfi");
     }
 }
 
-fn init_ld1() void {
+fn initLd1() void {
     rcc.ahb4.enableClocks(.{ .gpio_o = true, .pwr = true });
     pwr.vddio2.markValid();
 

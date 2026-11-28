@@ -1,4 +1,4 @@
-ENTRY(reset_handler)
+ENTRY(resetHandler)
 
 MEMORY {
     CODE  (rx) : ORIGIN = 0x34180400, LENGTH = 255K

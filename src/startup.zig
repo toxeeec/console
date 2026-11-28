@@ -28,21 +28,21 @@ const VectorTable = extern struct {
 
 export const vector_table: VectorTable linksection(".isr_vector") = .{
     .initial_sp = &__stack_top,
-    .reset = &reset_handler,
-    .nmi = &default_handler,
-    .hard_fault = &default_handler,
-    .mem_manage = &default_handler,
-    .bus_fault = &default_handler,
-    .usage_fault = &default_handler,
-    .secure_fault = &default_handler,
+    .reset = &resetHandler,
+    .nmi = &defaultHandler,
+    .hard_fault = &defaultHandler,
+    .mem_manage = &defaultHandler,
+    .bus_fault = &defaultHandler,
+    .usage_fault = &defaultHandler,
+    .secure_fault = &defaultHandler,
     .reserved_8_10 = .{ 0, 0, 0 },
-    .svc = &default_handler,
-    .debug_monitor = &default_handler,
+    .svc = &defaultHandler,
+    .debug_monitor = &defaultHandler,
     .reserved_13 = 0,
-    .pend_sv = &kernel.pendsv_handler,
-    .sys_tick = &kernel.systick_handler,
+    .pend_sv = &kernel.pendsvHandler,
+    .sys_tick = &kernel.systickHandler,
     .irq_handlers = blk: {
-        var handlers: [195]?Handler = @splat(&default_handler);
+        var handlers: [195]?Handler = @splat(&defaultHandler);
         // Reserved IRQ numbers in the STM32N657 vector table.
         for ([_]usize{ 1, 9, 15, 17, 41, 49, 50, 51, 192 }) |irq| {
             handlers[irq] = null;
@@ -51,17 +51,17 @@ export const vector_table: VectorTable linksection(".isr_vector") = .{
     },
 };
 
-export fn reset_handler() noreturn {
+export fn resetHandler() noreturn {
     asm volatile ("msr msplim, %[limit]"
         :
         : [limit] "r" (@intFromPtr(&__stack_limit)),
         : .{ .memory = true });
-    set_vector_table();
-    clear_bss();
-    kernel.kernel_main();
+    setVectorTable();
+    clearBss();
+    kernel.kernelMain();
 }
 
-fn set_vector_table() void {
+fn setVectorTable() void {
     const scb: *volatile stm32.SCB_Type = stm32.SCB;
     scb.VTOR = @intFromPtr(&vector_table);
     asm volatile (
@@ -70,12 +70,12 @@ fn set_vector_table() void {
         ::: .{ .memory = true });
 }
 
-fn clear_bss() void {
+fn clearBss() void {
     const start: [*]u8 = &__bss_start;
     const end: [*]u8 = &__bss_end;
     @memset(start[0 .. end - start], 0);
 }
 
-fn default_handler() callconv(.c) void {
+fn defaultHandler() callconv(.c) void {
     while (true) {}
 }
