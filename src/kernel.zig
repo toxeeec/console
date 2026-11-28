@@ -1,9 +1,9 @@
 const std = @import("std");
 const stm32 = @import("stm32");
 const gpio = @import("stm32/gpio.zig");
+const pwr = @import("stm32/pwr.zig");
 
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
-const pwr: *volatile stm32.PWR_TypeDef = stm32.PWR_S;
 const rcc: *volatile stm32.RCC_TypeDef = stm32.RCC_S;
 const scb: *volatile stm32.SCB_Type = stm32.SCB;
 const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
@@ -179,7 +179,7 @@ fn delay_ms(ms: u32) void {
 fn init_ld1() void {
     enable_ld1_clocks();
 
-    pwr.SVMCR3 |= stm32.PWR_SVMCR3_VDDIO2SV;
+    pwr.vddio2.markValid();
 
     ld1.write(.low);
     ld1.setOutputType(.open_drain);
