@@ -21,7 +21,7 @@ const VectorTable = extern struct {
     svc: Handler,
     debug_monitor: Handler,
     reserved_13: u32,
-    pend_sv: Handler,
+    pend_sv: *const fn () callconv(.naked) void,
     sys_tick: Handler,
     irq_handlers: [195]?Handler,
 };
@@ -39,7 +39,7 @@ export const vector_table: VectorTable linksection(".isr_vector") = .{
     .svc = &default_handler,
     .debug_monitor = &default_handler,
     .reserved_13 = 0,
-    .pend_sv = &default_handler,
+    .pend_sv = &kernel.pendsv_handler,
     .sys_tick = &kernel.systick_handler,
     .irq_handlers = blk: {
         var handlers: [195]?Handler = @splat(&default_handler);
@@ -66,7 +66,7 @@ fn set_vector_table() void {
     scb.VTOR = @intFromPtr(&vector_table);
     asm volatile (
         \\dsb sy
-        \\isb sy
+        \\isb
         ::: .{ .memory = true });
 }
 
