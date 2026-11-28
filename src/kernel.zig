@@ -1,7 +1,8 @@
 const std = @import("std");
 const stm32 = @import("stm32");
+const gpio = @import("stm32/gpio.zig");
 
-const gpio_o: *volatile stm32.GPIO_TypeDef = stm32.GPIOO_S;
+const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
 const pwr: *volatile stm32.PWR_TypeDef = stm32.PWR_S;
 const rcc: *volatile stm32.RCC_TypeDef = stm32.RCC_S;
 const scb: *volatile stm32.SCB_Type = stm32.SCB;
@@ -101,9 +102,9 @@ fn blink_task() callconv(.c) noreturn {
     systick.CTRL = stm32.SysTick_CTRL_CLKSOURCE_Msk | stm32.SysTick_CTRL_TICKINT_Msk | stm32.SysTick_CTRL_ENABLE_Msk;
 
     for (0..5) |_| {
-        turn_on_ld1();
+        ld1.write(.high);
         delay_ms(500);
-        turn_off_ld1();
+        ld1.write(.low);
         delay_ms(500);
     }
 
@@ -180,20 +181,12 @@ fn init_ld1() void {
 
     pwr.SVMCR3 |= stm32.PWR_SVMCR3_VDDIO2SV;
 
-    turn_off_ld1();
-    gpio_o.OTYPER &= ~stm32.GPIO_OTYPER_OT1;
-    gpio_o.MODER = (gpio_o.MODER & ~stm32.GPIO_MODER_MODE1) | stm32.GPIO_MODER_MODE1_0;
+    ld1.write(.low);
+    ld1.setOutputType(.open_drain);
+    ld1.setMode(.output);
 }
 
 fn enable_ld1_clocks() void {
     rcc.AHB4ENSR = stm32.RCC_AHB4ENSR_GPIOOENS | stm32.RCC_AHB4ENSR_PWRENS;
     _ = rcc.AHB4ENR;
-}
-
-fn turn_on_ld1() void {
-    gpio_o.BSRR = stm32.GPIO_BSRR_BS1;
-}
-
-fn turn_off_ld1() void {
-    gpio_o.BSRR = stm32.GPIO_BSRR_BR1;
 }
