@@ -1,3 +1,4 @@
+const std = @import("std");
 const stm32 = @import("stm32");
 
 const gpio_o: *volatile stm32.GPIO_TypeDef = stm32.GPIOO_S;
@@ -8,12 +9,37 @@ const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
 const hsi_hz: u32 = 64_000_000;
 
 var ticks: u32 = 0;
-
 pub fn systick_handler() callconv(.c) void {
     _ = @atomicRmw(u32, &ticks, .Add, 1, .monotonic);
 }
 
+var blink_stack: [4096]u8 align(8) = undefined;
 pub fn kernel_main() noreturn {
+    start_on_psp(&blink_stack, &blink_task);
+}
+
+fn start_on_psp(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noreturn) noreturn {
+    const limit = @intFromPtr(stack);
+    const top = limit + stack.len;
+
+    asm volatile (
+        \\msr psplim, %[limit]
+        \\msr psp, %[top]
+        \\mrs r3, control
+        \\orr r3, r3, #2
+        \\msr control, r3
+        \\isb
+        \\bx %[entry]
+        :
+        : [limit] "r" (limit),
+          [top] "r" (top),
+          [entry] "r" (entry),
+        : .{ .r3 = true, .memory = true });
+
+    unreachable;
+}
+
+fn blink_task() callconv(.c) noreturn {
     init_ld1();
 
     systick.LOAD = hsi_hz / 1000 - 1;
