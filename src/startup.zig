@@ -1,5 +1,5 @@
 const kernel = @import("kernel.zig");
-const stm32 = @import("stm32");
+const scb = @import("stm32/scb.zig");
 
 extern var __stack_top: u8;
 extern var __stack_limit: u8;
@@ -56,18 +56,9 @@ export fn resetHandler() noreturn {
         :
         : [limit] "r" (@intFromPtr(&__stack_limit)),
         : .{ .memory = true });
-    setVectorTable();
+    scb.setVectorTable(@intFromPtr(&vector_table));
     clearBss();
     kernel.kernelMain();
-}
-
-fn setVectorTable() void {
-    const scb: *volatile stm32.SCB_Type = stm32.SCB;
-    scb.VTOR = @intFromPtr(&vector_table);
-    asm volatile (
-        \\dsb sy
-        \\isb
-        ::: .{ .memory = true });
 }
 
 fn clearBss() void {

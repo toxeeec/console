@@ -3,9 +3,9 @@ const stm32 = @import("stm32");
 const gpio = @import("stm32/gpio.zig");
 const pwr = @import("stm32/pwr.zig");
 const rcc = @import("stm32/rcc.zig");
+const scb = @import("stm32/scb.zig");
 
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
-const scb: *volatile stm32.SCB_Type = stm32.SCB;
 const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
 
 const hsi_hz: u32 = 64_000_000;
@@ -50,7 +50,7 @@ var tasks: [2]Task = undefined;
 var current: u1 = 0;
 
 pub fn kernelMain() noreturn {
-    scb.SHPR[14 - 4] = 0xff;
+    scb.setPriority(.pend_sv, 15);
     tasks[0].limit = @intFromPtr(&a_stack);
     tasks[1] = .{
         .saved_frame = prepareTaskStack(&b_stack, &taskB),
@@ -131,11 +131,7 @@ fn taskB() callconv(.c) noreturn {
 }
 
 fn yield() void {
-    scb.ICSR = stm32.SCB_ICSR_PENDSVSET_Msk;
-    asm volatile (
-        \\dsb sy
-        \\isb
-        ::: .{ .memory = true });
+    scb.pend(.pend_sv);
 }
 
 pub fn pendsvHandler() callconv(.naked) void {
