@@ -1,4 +1,5 @@
 const kernel = @import("kernel.zig");
+const scheduler = @import("scheduler.zig");
 const scb = @import("stm32/scb.zig");
 
 extern var __stack_top: u8;
@@ -39,7 +40,7 @@ export const vector_table: VectorTable linksection(".isr_vector") = .{
     .svc = &defaultHandler,
     .debug_monitor = &defaultHandler,
     .reserved_13 = 0,
-    .pend_sv = &kernel.pendsvHandler,
+    .pend_sv = &scheduler.pendsvHandler,
     .sys_tick = &kernel.systickHandler,
     .irq_handlers = blk: {
         var handlers: [195]?Handler = @splat(&defaultHandler);
