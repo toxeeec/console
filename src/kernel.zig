@@ -1,12 +1,11 @@
 const std = @import("std");
-const stm32 = @import("stm32");
 const gpio = @import("stm32/gpio.zig");
 const pwr = @import("stm32/pwr.zig");
 const rcc = @import("stm32/rcc.zig");
 const scb = @import("stm32/scb.zig");
+const systick = @import("stm32/systick.zig");
 
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
-const systick: *volatile stm32.SysTick_Type = stm32.SysTick;
 
 const hsi_hz: u32 = 64_000_000;
 
@@ -97,9 +96,7 @@ fn startOnPsp(stack: *align(8) [4096]u8, entry: *const fn () callconv(.c) noretu
 fn blinkTask() callconv(.c) noreturn {
     initLd1();
 
-    systick.LOAD = hsi_hz / 1000 - 1;
-    systick.VAL = 0;
-    systick.CTRL = stm32.SysTick_CTRL_CLKSOURCE_Msk | stm32.SysTick_CTRL_TICKINT_Msk | stm32.SysTick_CTRL_ENABLE_Msk;
+    systick.start(.{ .cycles_per_tick = hsi_hz / 1000, .interrupt = true });
 
     for (0..5) |_| {
         ld1.write(.high);
@@ -108,7 +105,7 @@ fn blinkTask() callconv(.c) noreturn {
         delayMs(500);
     }
 
-    systick.CTRL = 0;
+    systick.stop();
     while (true) asm volatile ("wfi");
 }
 
