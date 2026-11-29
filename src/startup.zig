@@ -41,7 +41,7 @@ export const vector_table: VectorTable linksection(".isr_vector") = .{
     .debug_monitor = &defaultHandler,
     .reserved_13 = 0,
     .pend_sv = &scheduler.pendsvHandler,
-    .sys_tick = &kernel.systickHandler,
+    .sys_tick = &scheduler.systickHandler,
     .irq_handlers = blk: {
         var handlers: [195]?Handler = @splat(&defaultHandler);
         // Reserved IRQ numbers in the STM32N657 vector table.

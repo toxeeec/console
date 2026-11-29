@@ -7,11 +7,6 @@ const scheduler = @import("scheduler.zig");
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
 const hsi_hz: u32 = 64_000_000;
 
-var ticks: u32 = 0;
-pub fn systickHandler() callconv(.c) void {
-    _ = @atomicRmw(u32, &ticks, .Add, 1, .monotonic);
-}
-
 var a_stack: scheduler.Stack align(8) = undefined;
 var b_stack: scheduler.Stack align(8) = undefined;
 
@@ -26,17 +21,14 @@ pub fn kernelMain() noreturn {
 fn blinkTask() callconv(.c) noreturn {
     initLd1();
 
-    systick.start(.{ .cycles_per_tick = hsi_hz / 1000, .interrupt = true });
-
     for (0..5) |_| {
         ld1.write(.high);
-        delayMs(500);
+        scheduler.sleepMs(500);
         ld1.write(.low);
-        delayMs(500);
+        scheduler.sleepMs(500);
     }
 
-    systick.stop();
-    while (true) asm volatile ("wfi");
+    while (true) scheduler.yield();
 }
 
 export var a_runs: u32 = 0;
@@ -44,7 +36,7 @@ fn taskA() callconv(.c) noreturn {
     const runs: *volatile u32 = &a_runs;
     while (true) {
         runs.* +%= 1;
-        scheduler.yield();
+        scheduler.sleepMs(500);
     }
 }
 
@@ -54,13 +46,6 @@ fn taskB() callconv(.c) noreturn {
     while (true) {
         runs.* +%= 1;
         scheduler.yield();
-    }
-}
-
-fn delayMs(ms: u32) void {
-    const start = @atomicLoad(u32, &ticks, .monotonic);
-    while (@atomicLoad(u32, &ticks, .monotonic) -% start < ms) {
-        asm volatile ("wfi");
     }
 }
 

@@ -34,14 +34,22 @@ comptime {
 const Task = extern struct {
     saved_frame: *TaskStackFrame,
     limit: usize,
+    sleep_start: u32,
+    sleep_duration: u32, // Zero means runnable.
 };
 
 var tasks: []Task = undefined;
 var current: usize = 0;
+var ticks: u32 = 0;
+
+pub fn systickHandler() callconv(.c) void {
+    _ = @atomicRmw(u32, &ticks, .Add, 1, .monotonic);
+}
 
 pub fn start(comptime configs: []const TaskConfig) noreturn {
     if (configs.len == 0) @compileError("the scheduler needs at least one task");
     scb.setPriority(.pend_sv, 15);
+    scb.setPriority(.sys_tick, 14);
 
     const Storage = struct {
         var tasks: [configs.len]Task = undefined;
@@ -50,6 +58,7 @@ pub fn start(comptime configs: []const TaskConfig) noreturn {
 
     for (configs, tasks, 0..) |config, *task, i| {
         task.limit = @intFromPtr(config.stack);
+        task.sleep_duration = 0;
         // The first task starts directly; PendSV saves its frame on first yield.
         if (i != 0) task.saved_frame = prepareTaskStack(config.stack, config.entry);
     }
@@ -95,6 +104,13 @@ pub fn yield() void {
     scb.pend(.pend_sv);
 }
 
+pub fn sleepMs(ms: u32) void {
+    if (ms == 0) return;
+    tasks[current].sleep_start = @atomicLoad(u32, &ticks, .monotonic);
+    tasks[current].sleep_duration = ms;
+    yield();
+}
+
 pub fn pendsvHandler() callconv(.naked) void {
     asm volatile (
     // Hardware already saved the basic exception frame on the outgoing PSP.
@@ -122,6 +138,16 @@ pub fn pendsvHandler() callconv(.naked) void {
 
 export fn selectNextTask(frame: *TaskStackFrame) *const Task {
     tasks[current].saved_frame = frame;
-    current = (current + 1) % tasks.len;
-    return &tasks[current];
+    while (true) {
+        const now = @atomicLoad(u32, &ticks, .monotonic);
+        for (0..tasks.len) |_| {
+            current = (current + 1) % tasks.len;
+            const task = &tasks[current];
+            if (task.sleep_duration == 0 or now -% task.sleep_start >= task.sleep_duration) {
+                task.sleep_duration = 0;
+                return task;
+            }
+        }
+        asm volatile ("wfi");
+    }
 }
