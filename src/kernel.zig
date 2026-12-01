@@ -2,6 +2,7 @@ const gpio = @import("stm32/gpio.zig");
 const pwr = @import("stm32/pwr.zig");
 const rcc = @import("stm32/rcc.zig");
 const systick = @import("stm32/systick.zig");
+const timer = @import("timer.zig");
 const scheduler = @import("scheduler.zig");
 
 const ld1: gpio.Pin = .{ .port = .o, .number = 1 };
@@ -11,6 +12,7 @@ var a_stack: scheduler.Stack align(8) = undefined;
 var b_stack: scheduler.Stack align(8) = undefined;
 
 pub fn kernelMain() noreturn {
+    timer.init() catch @trap();
     systick.start(.{ .cycles_per_tick = hsi_hz / 1000, .interrupt = true });
     scheduler.start(&.{
         .{ .stack = &a_stack, .entry = &taskA },
